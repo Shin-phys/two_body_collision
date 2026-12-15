@@ -12,10 +12,45 @@ import { useLayoutMode } from './hooks.js';
 const emptyView = () => ({ sx: 1, sy: 1, ox: 0, oy: 0 });
 
 const MODES = [
-    { id: 1, label: '1D衝突', desc: '一直線上の衝突' },
-    { id: 2, label: '2D基本', desc: '斜め衝突' },
-    { id: 3, label: '2D発展', desc: <>V<sub>G</sub> を計算</> },
-    { id: 4, label: 'ばね系', desc: '衝突後の振動' }
+    {
+        id: 1, label: '1D衝突', desc: '一直線上の衝突',
+        guide: [
+            <>▶ 再生して、床から見た衝突を観察する</>,
+            <>カメラの「重心 G」を押して、もう一度再生する</>,
+            <>重心系で A と B がどう動くか、衝突の前と後で比べる（e を変えても試す）</>
+        ]
+    },
+    {
+        id: 2, label: '2D基本', desc: '斜め衝突',
+        guide: [
+            <>▶ 再生して、床から見た斜め衝突を観察する</>,
+            <>カメラの「重心 G」を押して、もう一度再生する</>,
+            <>重心系で、衝突の前と後の A と B の速度の向きを比べる</>
+        ]
+    },
+    {
+        id: 3, label: '2D発展', desc: <>V<sub>G</sub> を計算</>,
+        guide: [
+            <>A・B の質量と速度から、V<sub>G</sub> の x 成分・y 成分を計算する</>,
+            <>カメラの欄に入力する（正しいと「重心系で観察中」と出る）</>,
+            <>▶ 再生して、2D基本と同じ見え方になるか確かめる</>
+        ]
+    },
+    {
+        id: 4, label: 'ばね系', desc: '衝突後の振動',
+        guide: [
+            <>▶ 再生して、床から見た運動を観察する</>,
+            <>カメラの「重心 G」を押して、もう一度再生する</>,
+            <>グラフで B と C の振動を比べる。「課題」で計算にも挑戦</>
+        ]
+    }
+];
+
+const TABS = [
+    { id: 'cond', label: '条件' },
+    { id: 'graph', label: 'グラフ' },
+    { id: 'energy', label: 'エネルギー' },
+    { id: 'task', label: '課題' }
 ];
 
 const cloneState = (st) => ({
@@ -77,6 +112,8 @@ export default function App() {
     const [showGPlot, setShowGPlot] = useState(false);
     const [zoomArm, setZoomArm] = useState(false);
     const [showInfo, setShowInfo] = useState(false);
+    const [openGuide, setOpenGuide] = useState(true);
+    const [tab, setTab] = useState('cond');             // スマホ表示で開いているタブ
     const [resetCount, setResetCount] = useState(0);
     const [snap, setSnap] = useState(null);             // 再生中の状態の写し（画面表示用）
 
@@ -159,8 +196,20 @@ export default function App() {
         setCamVx(0); setCamMag(0); setInVx('0'); setInVy('0');
         setPlotKind(id === 4 ? 'x' : 'v');
         setQuizE(null);
+        setOpenPractice(false);
+        if (tab === 'graph' || tab === 'task') {
+            const hasGraphNext = id === 1 || id === 4;
+            if (!hasGraphNext) setTab('cond');
+        }
         viewRef.current = emptyView();
         viewHistRef.current = [];
+    };
+
+    // カメラの速度をワンタップで合わせる
+    const setCameraTo = (target) => {
+        if (mode === 2) setCamMag(target === 'G' ? Math.round(Math.hypot(vg.x, vg.y) * 1000) / 1000 : 0);
+        else if (mode === 3) { setInVx('0'); setInVy('0'); }
+        else setCamVx(target === 'G' ? vg.x : target === 'A' ? v1 : target === 'B' ? v2 : 0);
     };
 
     // アニメーション（実時間に合わせて固定刻みで進める）
@@ -197,7 +246,7 @@ export default function App() {
         if (stageBoxRef.current) ro.observe(stageBoxRef.current);
         if (graphBoxRef.current) ro.observe(graphBoxRef.current);
         return () => ro.disconnect();
-    }, [mode, layout]);
+    }, [mode, layout, tab]);
 
     // ===== グラフ操作（ドラッグで移動、Shift+ドラッグ または「範囲ズーム」で拡大）=====
     const localXY = (e) => {
@@ -276,14 +325,14 @@ export default function App() {
 
     // ===== 画面部品 =====
     const header = (
-        <header className={layout === 'wide' ? 'flex items-center gap-3 px-3 py-2' : 'px-3 pt-2 pb-1 space-y-2'}>
+        <header className={layout !== 'compact' ? `flex items-center gap-3 px-3 ${layout === 'wide' ? 'py-2' : 'py-1.5'}` : 'px-3 pt-2 pb-1 space-y-2'}>
             <div className="flex items-center justify-between gap-2 shrink-0">
-                <h1 className="text-lg font-bold bg-gradient-to-r from-pink-400 via-purple-400 to-blue-400 bg-clip-text text-transparent whitespace-nowrap">
-                    重心系・相対運動ビジュアライザー
+                <h1 className={`${layout === 'wideShort' ? 'text-base' : 'text-lg'} font-bold bg-gradient-to-r from-pink-400 via-purple-400 to-blue-400 bg-clip-text text-transparent whitespace-nowrap`}>
+                    {layout === 'wideShort' ? '重心系ビジュアライザー' : '重心系・相対運動ビジュアライザー'}
                 </h1>
-                {layout !== 'wide' && infoButton()}
+                {layout === 'compact' && infoButton()}
             </div>
-            <nav className={layout === 'wide' ? 'flex gap-1.5' : 'grid grid-cols-4 gap-1.5'}>
+            <nav className={layout !== 'compact' ? 'flex gap-1.5' : 'grid grid-cols-4 gap-1.5'}>
                 {MODES.map(m => (
                     <button
                         key={m.id}
@@ -291,11 +340,11 @@ export default function App() {
                         className={`px-3 py-1 rounded-lg transition text-center ${mode === m.id ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white' : 'glass text-slate-300 hover:bg-slate-600'}`}
                     >
                         <div className="font-bold text-sm leading-tight">{m.label}</div>
-                        <div className="text-[11px] opacity-80 leading-tight whitespace-nowrap">{m.desc}</div>
+                        {layout !== 'wideShort' && <div className="text-[11px] opacity-80 leading-tight whitespace-nowrap">{m.desc}</div>}
                     </button>
                 ))}
             </nav>
-            {layout === 'wide' && <div className="ml-auto">{infoButton()}</div>}
+            {layout !== 'compact' && <div className="ml-auto">{infoButton()}</div>}
         </header>
     );
 
@@ -352,13 +401,13 @@ export default function App() {
                 </div>
                 <label className="flex items-center gap-1">
                     <input type="checkbox" checked={showGPlot} onChange={(e) => setShowGPlot(e.target.checked)} />
-                    重心 G も表示
+                    {layout === 'wide' ? '重心 G も表示' : 'G も表示'}
                 </label>
-                <span className="text-slate-500">カメラから見た値</span>
+                {layout === 'wide' && <span className="text-slate-500">カメラから見た値</span>}
                 <div className="flex gap-1 ml-auto">
-                    <button onClick={() => setZoomArm(!zoomArm)} className={`px-2 py-1 rounded ${zoomArm ? 'bg-sky-500 text-white' : 'bg-slate-700 hover:bg-slate-600'}`} title="グラフ上をドラッグした範囲を拡大（Shift+ドラッグでも可）">範囲ズーム</button>
-                    <button onClick={undoView} className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600">1つ戻す</button>
-                    <button onClick={resetView} className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600">全体表示</button>
+                    <button onClick={() => setZoomArm(!zoomArm)} className={`px-2 py-1 rounded ${zoomArm ? 'bg-sky-500 text-white' : 'bg-slate-700 hover:bg-slate-600'}`} title="グラフ上をドラッグした範囲を拡大（Shift+ドラッグでも可）">{layout === 'wide' ? '範囲ズーム' : '拡大'}</button>
+                    <button onClick={undoView} className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600">{layout === 'wide' ? '1つ戻す' : '戻す'}</button>
+                    <button onClick={resetView} className="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600">{layout === 'wide' ? '全体表示' : '全体'}</button>
                 </div>
             </div>
             <div ref={graphBoxRef} className="relative flex-1 min-h-0 mx-2 mb-2 rounded overflow-hidden">
@@ -373,6 +422,18 @@ export default function App() {
                     onDoubleClick={resetView}
                 />
             </div>
+        </div>
+    );
+
+    // 2D発展：計算に使う値
+    const mode3Info = mode === 3 && (
+        <div className="space-y-1.5">
+            <div className="text-xs text-slate-300 bg-slate-800/60 p-2 rounded border border-slate-700 leading-relaxed">
+                <div className="text-slate-400 mb-0.5">V<sub>G</sub> の計算に使う値</div>
+                <div style={{ color: COLORS.A }}>A：m₁ = {m1} kg、v₁ = ({PATTERNS[pattern].v1.map(x => fmt(x, 1)).join(', ')}) m/s</div>
+                <div style={{ color: COLORS.B }}>B：m₂ = {m2} kg、v₂ = ({PATTERNS[pattern].v2.map(x => fmt(x, 1)).join(', ')}) m/s</div>
+            </div>
+            <div className="text-xs text-slate-500">ヒント：V<sub>G</sub> = (m₁v₁ + m₂v₂) / (m₁ + m₂) を成分ごとに。答えは小数第1位まででよい</div>
         </div>
     );
 
@@ -395,7 +456,7 @@ export default function App() {
                 <div className="text-xs text-slate-400">右向きが正。v₂ を負にすると正面衝突、v₂ &lt; v₁ の正なら追突。</div>
             )}
             {mode === 4 && (
-                <div className="text-xs text-slate-400">B と C はばねでつながれて静止。A が B に衝突する。</div>
+                <div className="text-xs text-slate-400">B と C はばねでつながれて静止。A が B に衝突する。カメラは衝突まで B・C の重心に止まり、衝突後に設定した速度で動く。</div>
             )}
             {is2D && (
                 <>
@@ -404,6 +465,7 @@ export default function App() {
                         {PATTERNS[pattern].desc}
                         <div className="text-slate-500">x は右向き、y は上向きが正</div>
                     </div>
+                    {mode3Info}
                     {pattern === 1 && (
                         <div>
                             <div className="text-xs text-slate-400 mb-1">A の上下のずれ：{fmt(offsetC / UNIT, 2)} m（0 で正面衝突）</div>
@@ -427,48 +489,68 @@ export default function App() {
         </Section>
     );
 
-    const camera = (
-        <Section title="カメラの速度">
+    // カメラのワンタップ設定（2D発展は自分で計算するので「床」だけ）
+    const presets = [{ id: 'floor', label: mode === 3 ? '0 に戻す' : '床', v: 0, title: '床に止まって見る（V = 0）' }];
+    if (mode !== 3) presets.push({ id: 'G', label: '重心 G', v: mode === 2 ? vgMag : vg.x, title: '重心と同じ速度で動いて見る（重心系）' });
+    if (mode === 1) {
+        presets.push({ id: 'A', label: 'A の初速', v: v1, title: '衝突前の A と同じ速度で動いて見る' });
+        presets.push({ id: 'B', label: 'B の初速', v: v2, title: '衝突前の B と同じ速度で動いて見る' });
+    }
+    // 同じ速度になるボタンは 1 つだけ残す（例：v₂ = 0 なら「B の初速」は「床」と同じ）
+    for (let i = presets.length - 1; i > 0; i--) {
+        if (presets.slice(0, i).some(q => Math.abs(q.v - presets[i].v) < 0.05)) presets.splice(i, 1);
+    }
+    const camNow = mode === 2 ? camMag : mode === 3 ? null : camVx;
+    const presetRow = (
+        <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-bold text-slate-200 whitespace-nowrap mr-0.5">カメラ</span>
+            {presets.map(p => {
+                const on = mode === 3 ? (cam.vx === 0 && cam.vy === 0) : Math.abs(camNow - p.v) < 0.05;
+                return (
+                    <button key={p.id} onClick={() => setCameraTo(p.id)}
+                        title={p.title}
+                        className={`px-2.5 py-1 min-h-[2rem] rounded-full text-xs font-bold border transition whitespace-nowrap ${on
+                            ? (p.id === 'G' ? 'bg-green-500/30 border-green-400 text-green-200' : 'bg-blue-500/30 border-blue-400 text-blue-100')
+                            : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+                        {p.label}
+                    </button>
+                );
+            })}
+            {mode !== 3 && <span className="ml-auto text-sm text-yellow-300 tabular-nums whitespace-nowrap">{camText}</span>}
+        </div>
+    );
+
+    // カメラの操作は、動画のすぐ下に常に出しておく
+    const cameraBar = (
+        <div className={`border-t border-slate-700 ${layout === 'wide' ? 'px-3 pt-2 pb-2' : 'px-2 pt-1.5 pb-1.5'} space-y-0.5`}>
+            {presetRow}
+            {mode === 2 && <div className="text-[11px] text-slate-400">カメラの向きは V<sub>G</sub> の向きに固定。大きさを変える</div>}
             {mode === 1 && (
                 <SnapSlider value={camVx} onChange={setCamVx} snapPoints={snap1D} min={Math.min(-5, v2 - 1)} max={Math.max(7, v1 + 1)} />
             )}
             {mode === 2 && (
-                <>
-                    <div className="text-xs text-slate-400">向きは V<sub>G</sub> の向きに固定。大きさを変える。</div>
-                    <SnapSlider value={camMag} onChange={setCamMag} min={0} max={6}
-                        snapPoints={[{ value: 0, label: '0' }, { value: vgMag, label: <>|V<sub>G</sub>|</> }]} />
-                </>
+                <SnapSlider value={camMag} onChange={setCamMag} min={0} max={6}
+                    snapPoints={[{ value: 0, label: '0' }, { value: vgMag, label: <>|V<sub>G</sub>|</> }]} />
             )}
             {mode === 3 && (
-                <div className="space-y-2">
-                    <div className="text-xs text-slate-300 bg-slate-800/60 p-2 rounded border border-slate-700 leading-relaxed">
-                        <div style={{ color: COLORS.A }}>A：m₁ = {m1} kg、v₁ = ({PATTERNS[pattern].v1.map(x => fmt(x, 1)).join(', ')}) m/s</div>
-                        <div style={{ color: COLORS.B }}>B：m₂ = {m2} kg、v₂ = ({PATTERNS[pattern].v2.map(x => fmt(x, 1)).join(', ')}) m/s</div>
-                    </div>
-                    <div className="text-xs text-slate-400">V<sub>G</sub> の成分を計算して入力（小数第1位まで）</div>
-                    <div className="flex gap-3 items-end">
-                        <label className="text-xs text-slate-400">x 成分
-                            <input type="number" step="0.1" value={inVx} onChange={(e) => setInVx(e.target.value)}
-                                className={`input-field block mt-0.5 ${Math.abs(cam.vx - vg.x) < 0.15 ? 'correct' : ''}`} />
-                        </label>
-                        <label className="text-xs text-slate-400">y 成分
-                            <input type="number" step="0.1" value={inVy} onChange={(e) => setInVy(e.target.value)}
-                                className={`input-field block mt-0.5 ${Math.abs(cam.vy - vg.y) < 0.15 ? 'correct' : ''}`} />
-                        </label>
-                        <span className="text-xs text-slate-400 pb-2">m/s</span>
-                    </div>
-                    <div className="text-xs text-slate-500">ヒント：V<sub>G</sub> = (m₁v₁ + m₂v₂) / (m₁ + m₂) を成分ごとに</div>
+                <div className="flex gap-3 items-end flex-wrap">
+                    <span className="text-xs text-slate-400 pb-2">V<sub>G</sub> を計算して入力 →</span>
+                    <label className="text-xs text-slate-400">x 成分
+                        <input type="number" step="0.1" inputMode="decimal" value={inVx} onChange={(e) => setInVx(e.target.value)}
+                            className={`input-field block mt-0.5 ${Math.abs(cam.vx - vg.x) < 0.15 ? 'correct' : ''}`} />
+                    </label>
+                    <label className="text-xs text-slate-400">y 成分
+                        <input type="number" step="0.1" inputMode="decimal" value={inVy} onChange={(e) => setInVy(e.target.value)}
+                            className={`input-field block mt-0.5 ${Math.abs(cam.vy - vg.y) < 0.15 ? 'correct' : ''}`} />
+                    </label>
+                    <span className="text-xs text-slate-400 pb-2">m/s</span>
                 </div>
             )}
             {mode === 4 && (
-                <>
-                    <SnapSlider value={camVx} onChange={setCamVx} min={-1} max={Math.max(7, v1 + 1)}
-                        snapPoints={[{ value: 0, label: '0' }, { value: vgSpring, label: <>V<sub>G</sub></> }]} />
-                    <div className="text-xs text-slate-400">衝突までカメラは B・C の重心に固定。衝突後この速度で動く。</div>
-                </>
+                <SnapSlider value={camVx} onChange={setCamVx} min={-1} max={Math.max(7, v1 + 1)}
+                    snapPoints={[{ value: 0, label: '0' }, { value: vgSpring, label: <>V<sub>G</sub></> }]} />
             )}
-            {mode !== 3 && <div className="text-sm text-center text-slate-300 tabular-nums">{camText}</div>}
-        </Section>
+        </div>
     );
 
     const display = (
@@ -487,26 +569,28 @@ export default function App() {
     );
 
     const practiceKey = `${mode}-${m1}-${m2}-${m3}-${v1}-${v2}-${eEff}`;
-    const practice = mode === 1 ? (
-        <Collapsible title="反発係数を測る" open={openPractice} onToggle={() => setOpenPractice(!openPractice)}>
-            <MeasureE
-                key={`${m1}-${m2}-${v1}-${v2}`}
-                e={eEff}
-                quiz={quizE !== null}
-                canCollide={v1 > v2}
-                onStartQuiz={() => {
-                    setQuizE(randomE(eEff));
-                    setPlotKind('v');
-                    setPlaying(true);
-                }}
-                onStopQuiz={() => setQuizE(null)}
-            />
-        </Collapsible>
+    const practiceTitle = mode === 1 ? '反発係数を測る' : mode === 4 ? '予想して確かめる' : null;
+    const practiceContent = mode === 1 ? (
+        <MeasureE
+            key={`${m1}-${m2}-${v1}-${v2}`}
+            e={eEff}
+            quiz={quizE !== null}
+            canCollide={v1 > v2}
+            onStartQuiz={() => {
+                setQuizE(randomE(eEff));
+                setPlotKind('v');
+                setPlaying(true);
+            }}
+            onStopQuiz={() => setQuizE(null)}
+        />
     ) : mode === 4 ? (
-        <Collapsible title="予想して確かめる" open={openPractice} onToggle={() => setOpenPractice(!openPractice)}>
-            <SpringPractice key={practiceKey} P={P} s={s} />
-        </Collapsible>
+        <SpringPractice key={practiceKey} P={P} s={s} />
     ) : null;
+    const practice = practiceTitle && (
+        <Collapsible title={practiceTitle} open={openPractice} onToggle={() => setOpenPractice(!openPractice)}>
+            {practiceContent}
+        </Collapsible>
+    );
 
     const energy = (
         <Section title="エネルギー" right={<span className="text-[11px] text-slate-500">床から見た値{mode === 4 ? '（B・C の部分）' : ''}</span>}>
@@ -538,10 +622,22 @@ export default function App() {
         </div>
     );
 
+    const modeInfo = MODES.find(m => m.id === mode);
+    const guide = (
+        <Collapsible title="やってみよう" open={openGuide} onToggle={() => setOpenGuide(!openGuide)} accent="text-sky-300">
+            <ol className="text-xs text-slate-300 leading-relaxed space-y-1">
+                {modeInfo.guide.map((g, i) => (
+                    <li key={i} className="flex gap-1.5"><span className="text-sky-300 font-bold">{'①②③'[i]}</span><span>{g}</span></li>
+                ))}
+            </ol>
+        </Collapsible>
+    );
+
+    // 1 画面にすべて並べるとき（PC・プロジェクター）
     const panelBody = (
         <div className="space-y-4">
+            {guide}
             {params}
-            {camera}
             {display}
             {energy}
             {vgBox}
@@ -549,12 +645,38 @@ export default function App() {
         </div>
     );
 
+    // タブで切り替えるとき（スマホ）
+    const tabList = TABS.filter(t => (t.id !== 'graph' || hasGraph) && (t.id !== 'task' || practiceTitle) && !(t.id === 'graph' && layout === 'wide'));
+    const curTab = tabList.some(t => t.id === tab) ? tab : 'cond';
+    const tabBar = (
+        <div className="flex gap-1 p-1 rounded-xl bg-slate-800/90 border border-slate-700">
+            {tabList.map(t => (
+                <button key={t.id} onClick={() => setTab(t.id)}
+                    className={`flex-1 py-1.5 min-h-[2.25rem] rounded-lg text-sm font-bold transition ${curTab === t.id ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white' : 'text-slate-300 hover:bg-slate-700'}`}>
+                    {t.label}
+                </button>
+            ))}
+        </div>
+    );
+    const tabBody = {
+        cond: <div className="space-y-4">{guide}{params}{display}</div>,
+        graph: <div className="glass rounded-xl overflow-hidden" style={{ height: layout === 'compact' ? 280 : '100%', minHeight: 200 }}>{graphPanel}</div>,
+        energy: <div className="space-y-4">{vgBox}{energy}</div>,
+        task: practiceTitle && (
+            <section className="space-y-2">
+                <h2 className="font-bold text-sm text-emerald-300">{practiceTitle}</h2>
+                {practiceContent}
+            </section>
+        )
+    }[curTab];
+
     const infoOverlay = showInfo && (
         <div className="info-overlay" onClick={() => setShowInfo(false)}>
             <div className="glass rounded-2xl p-5 max-w-xl mx-4 max-h-[85vh] overflow-y-auto thin-scroll" onClick={(e) => e.stopPropagation()}>
                 <h2 className="text-lg font-bold mb-3">使い方</h2>
                 <div className="space-y-3 text-sm text-slate-300 leading-relaxed">
                     <p>「カメラの速度」を変えると、その速度で動く人から見た運動になります。カメラの速度を重心速度 V<sub>G</sub> に合わせると<strong className="text-green-300">重心系</strong>（重心 G が止まって見える座標系）での観察になります。</p>
+                    <p>動画の下の「カメラ」のボタン（床・重心 G・A の初速・B の初速）を押すと、カメラの速度をすぐに合わせられます。スライダーでは途中の速さも選べます。</p>
                     <div>
                         <strong className="text-white">1D衝突</strong>
                         <p>一直線上の衝突。v₂ を負にすると正面衝突になります。重心系では、衝突の前も後も A と B が G をはさんで逆向きに動き、G からの距離の比が質量の逆比 m₂ : m₁ になっています（「G からの距離」で確認）。e = 1 なら、重心系では衝突の前後で速さが変わりません。</p>
@@ -578,11 +700,20 @@ export default function App() {
                         <div>方眼は 1 マス = 1 m。エネルギーは床から見た値で、運動エネルギーの和 K = ½MV<sub>G</sub>² + 相対運動の部分。衝突で変化するのは相対運動の部分だけです（一直線上の衝突では e² 倍になる）。</div>
                         <div>「速度を分解する」をオンにすると、各物体の速度（黄）を、G の速度（橙の破線）と G から見た速度（水色）の和として表示します。重心系では G の速度が 0 になり、水色だけが残ります。</div>
                         <div>グラフ：カーソルを合わせる（スマホはタップ）とその時刻の値を表示。ドラッグで移動、Shift+ドラッグ（または「範囲ズーム」の後にドラッグ）で拡大、ダブルクリックで全体表示。</div>
-                        <div>1D衝突の「反発係数を測る」、ばね系の「予想して確かめる」は操作パネルの下にあります。</div>
+                        <div>1D衝突の「反発係数を測る」、ばね系の「予想して確かめる」は、PC では操作パネルの下、スマホでは「課題」タブにあります。</div>
+                        <div>スマホでは、動画の下のタブ（条件・グラフ・エネルギー・課題）で表示を切り替えます。横向きにすると動画が大きくなります。</div>
                     </div>
                 </div>
                 <button onClick={() => setShowInfo(false)} className="mt-4 w-full py-2 rounded-lg bg-slate-600 hover:bg-slate-500 transition">閉じる</button>
             </div>
+        </div>
+    );
+
+    const stageCard = (stageStyle) => (
+        <div className="glass rounded-xl overflow-hidden flex flex-col min-h-0">
+            <div className="flex-1 min-h-[140px]" style={stageStyle}>{stage}</div>
+            {actionBar}
+            {cameraBar}
         </div>
     );
 
@@ -595,7 +726,8 @@ export default function App() {
                     <div className="glass rounded-xl overflow-hidden flex flex-col min-h-0">
                         <div className="flex-1 min-h-[160px]">{stage}</div>
                         {actionBar}
-                        {hasGraph && <div className="border-t border-slate-700" style={{ height: '38%', minHeight: 150 }}>{graphPanel}</div>}
+                        {cameraBar}
+                        {hasGraph && <div className="border-t border-slate-700" style={{ height: '34%', minHeight: 150 }}>{graphPanel}</div>}
                     </div>
                     <aside className="glass rounded-xl p-3 overflow-y-auto thin-scroll min-h-0">
                         {panelBody}
@@ -606,19 +738,34 @@ export default function App() {
         );
     }
 
-    // スマホ・縦長画面：表示部を上に固定し、その下の操作部をスクロール
-    return (
-        <div className="min-h-screen pb-4">
-            {header}
-            <div className="sticky top-0 z-20 px-3 pt-1 pb-2" style={{ background: 'rgba(15, 23, 42, 0.92)' }}>
-                <div className="glass rounded-xl overflow-hidden">
-                    <div style={{ height: '34vh', minHeight: 170 }}>{stage}</div>
-                    {actionBar}
-                </div>
+    // スマホ横向き：左に動画とカメラ、右はタブ
+    if (layout === 'wideShort') {
+        return (
+            <div className="h-[100dvh] flex flex-col overflow-hidden">
+                {header}
+                <main className="flex-1 min-h-0 grid gap-2 px-2 pb-2 w-full"
+                    style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(300px, 42%)' }}>
+                    {stageCard()}
+                    <aside className="glass rounded-xl p-2 flex flex-col gap-2 min-h-0">
+                        {tabBar}
+                        <div className={`flex-1 min-h-0 ${curTab === 'graph' ? '' : 'overflow-y-auto thin-scroll px-1'}`}>{tabBody}</div>
+                    </aside>
+                </main>
+                {infoOverlay}
             </div>
-            <div className="px-3 space-y-3">
-                {hasGraph && <div className="glass rounded-xl overflow-hidden" style={{ height: 250 }}>{graphPanel}</div>}
-                <div className="glass rounded-xl p-3">{panelBody}</div>
+        );
+    }
+
+    // スマホ縦向き：動画とカメラを上に固定し、その下をタブで切り替える
+    return (
+        <div className="min-h-screen pb-6">
+            {header}
+            <div className="sticky top-0 z-20 px-2 pt-1 pb-2" style={{ background: 'rgba(15, 23, 42, 0.94)' }}>
+                {stageCard({ height: '28vh', minHeight: 150, flex: 'none' })}
+            </div>
+            <div className="px-2 space-y-3">
+                {tabBar}
+                <div className={curTab === 'graph' ? '' : 'glass rounded-xl p-3'}>{tabBody}</div>
             </div>
             {infoOverlay}
         </div>
